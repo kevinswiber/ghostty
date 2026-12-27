@@ -33,6 +33,9 @@ fbo: gl.Framebuffer,
 
 vao: gl.VertexArray,
 
+/// Buffer texture used to expose a storage buffer to the shaders.
+buffer_texture: gl.Texture,
+
 stride: usize,
 
 blending_enabled: bool,
@@ -60,10 +63,14 @@ pub fn init(comptime VertexAttributes: ?type, opts: Options) !Self {
 
     if (VertexAttributes) |VA| try autoAttribute(VA, vaobind, opts.step_fn);
 
+    const buffer_texture = try gl.Texture.create();
+    errdefer buffer_texture.destroy();
+
     return .{
         .program = program,
         .fbo = fbo,
         .vao = vao,
+        .buffer_texture = buffer_texture,
         .stride = if (VertexAttributes) |VA| @sizeOf(VA) else 0,
         .blending_enabled = opts.blending_enabled,
     };
@@ -71,6 +78,7 @@ pub fn init(comptime VertexAttributes: ?type, opts: Options) !Self {
 
 pub fn deinit(self: *const Self) void {
     self.program.destroy();
+    self.buffer_texture.destroy();
 }
 
 fn autoAttribute(

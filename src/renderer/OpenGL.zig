@@ -35,9 +35,10 @@ pub const swap_chain_count = 3;
 
 const log = std.log.scoped(.opengl);
 
-/// We require at least OpenGL 4.3
+/// We require at least OpenGL 4.0. The newer features we need are loaded
+/// from extensions when the context is older than 4.3, see `loadExtensions`.
 pub const MIN_VERSION_MAJOR = 4;
-pub const MIN_VERSION_MINOR = 3;
+pub const MIN_VERSION_MINOR = 0;
 
 alloc: std.mem.Allocator,
 
@@ -184,14 +185,66 @@ fn prepareContext(getProcAddress: anytype) !void {
         return error.OpenGLOutdated;
     }
 
-    // Enable debug output for the context.
-    try gl.enable(gl.c.GL_DEBUG_OUTPUT);
+    // Glad only loads functions that are core in the context's version.
+    if (major == 4 and minor < 3) try loadExtensions();
 
-    // Register our debug message callback with the OpenGL context.
-    gl.glad.context.DebugMessageCallback.?(glDebugMessageCallback, null);
+    // This is null if the context is older than 4.3 without GL_KHR_debug.
+    if (gl.glad.context.DebugMessageCallback) |debugMessageCallback| {
+        // Enable debug output for the context.
+        try gl.enable(gl.c.GL_DEBUG_OUTPUT);
+
+        // Register our debug message callback with the OpenGL context.
+        debugMessageCallback(glDebugMessageCallback, null);
+    }
 
     // Enable SRGB framebuffer for linear blending support.
     try gl.enable(gl.c.GL_FRAMEBUFFER_SRGB);
+}
+
+/// Load the functions we use that only became core in OpenGL 4.3 from the
+/// extensions that provide them, for contexts older than that.
+fn loadExtensions() !void {
+    var vertex_attrib_binding = false;
+    var shading_language_420pack = false;
+    var khr_debug = false;
+
+    // We have to check the extension list because getProcAddress may
+    // return non-null pointers for functions that aren't supported.
+    var it = try gl.ext.iterator();
+    while (try it.next()) |name| {
+        if (std.mem.eql(u8, name, "GL_ARB_vertex_attrib_binding")) {
+            vertex_attrib_binding = true;
+        } else if (std.mem.eql(u8, name, "GL_ARB_shading_language_420pack")) {
+            shading_language_420pack = true;
+        } else if (std.mem.eql(u8, name, "GL_KHR_debug")) {
+            khr_debug = true;
+        }
+    }
+
+    if (!vertex_attrib_binding or !shading_language_420pack) {
+        log.warn(
+            "OpenGL older than 4.3 requires GL_ARB_vertex_attrib_binding (found={}) and GL_ARB_shading_language_420pack (found={})",
+            .{ vertex_attrib_binding, shading_language_420pack },
+        );
+        return error.OpenGLOutdated;
+    }
+
+    inline for (.{
+        "BindVertexBuffer",
+        "VertexAttribBinding",
+        "VertexAttribFormat",
+        "VertexAttribIFormat",
+        "VertexAttribLFormat",
+        "VertexBindingDivisor",
+    }) |name| try loadFunction(name);
+
+    if (khr_debug) try loadFunction("DebugMessageCallback");
+}
+
+fn loadFunction(comptime name: [:0]const u8) !void {
+    const ptr = gl.egl.getProcAddress("gl" ++ name) orelse
+        return error.OpenGLOutdated;
+    @field(gl.glad.context, name) = @ptrCast(ptr);
 }
 
 /// Callback called by renderer.Thread when it begins. Called on the render

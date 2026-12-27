@@ -259,7 +259,7 @@ pub fn mslFromSpv(alloc: Allocator, spv: []const u8) ![:0]const u8 {
 
 /// Convert SPIR-V binary to GLSL.
 pub fn glslFromSpv(alloc: Allocator, spv: []const u8) ![:0]const u8 {
-    const GLSL_VERSION = 430;
+    const GLSL_VERSION = 400;
 
     const c = spvcross.c;
     return try spvCross(alloc, c.SPVC_BACKEND_GLSL, spv, (struct {

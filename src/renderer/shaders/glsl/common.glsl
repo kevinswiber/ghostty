@@ -1,4 +1,5 @@
-#version 430 core
+#version 400 core
+#extension GL_ARB_shading_language_420pack : require
 
 // These are common definitions to be shared across shaders, the first
 // line of any shader that needs these should be `#include "common.glsl"`.

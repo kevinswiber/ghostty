@@ -90,6 +90,14 @@ pub const InternalFormat = enum(c_int) {
     _,
 };
 
+/// Internal format enum for buffer textures.
+pub const BufferFormat = enum(c_uint) {
+    r32ui = c.GL_R32UI,
+
+    // There are so many more that I haven't filled in.
+    _,
+};
+
 /// Format for texture images
 pub const Format = enum(c_uint) {
     red = c.GL_RED,
@@ -183,6 +191,20 @@ pub const Binding = struct {
             @backingInt(format),
             @backingInt(typ),
             data,
+        );
+        try errors.getError();
+    }
+
+    /// glTexBuffer. The texture must be bound to the `buffer` target.
+    pub fn buffer(
+        b: Binding,
+        internal_format: BufferFormat,
+        buffer_id: c.GLuint,
+    ) errors.Error!void {
+        glad.context.TexBuffer.?(
+            @backingInt(b.target),
+            @backingInt(internal_format),
+            buffer_id,
         );
         try errors.getError();
     }
